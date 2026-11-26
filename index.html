@@ -75,6 +75,9 @@
     #unlock { width: 100%; background: var(--red); color: #fff; border: 0; border-radius: 4px; padding: 9px; font-size: 14px; cursor: pointer; }
     #unlock:disabled { opacity: .6; cursor: wait; }
     #lockErr { min-height: 1.4em; margin: 10px 0 0 !important; color: #ff6b6b !important; }
+    #hintRow { margin: 6px 0 0; font-size: 12px; color: #888; }
+    #hintRow a { color: #888; text-decoration: underline dotted; }
+    #hintText { color: #aaa; margin-left: 4px; word-break: break-all; }
     #status { color: #aaa; font-size: 12px; font-variant-numeric: tabular-nums; }
     #lockBtn { color: #888; }
     #lockBtn svg { width: 18px; height: 18px; }
@@ -148,6 +151,7 @@
       <p>Enter the password to unlock the audio.</p>
       <input type="text" name="username" value="yogi-reader" autocomplete="username" hidden>
       <input id="pw" type="password" autocomplete="current-password" placeholder="Password" required>
+      <div id="hintRow" hidden><a href="#" id="hintLink">Show hint</a> <span id="hintText" hidden></span></div>
       <label class="rem"><input type="checkbox" id="remember"> Remember on this device</label>
       <button id="unlock" type="submit">Unlock</button>
       <p id="lockErr"></p>
@@ -287,6 +291,18 @@
       $("lockErr").textContent = "Wrong password. Try again.";
       $("pw").select();
     } finally { btn.disabled = false; btn.textContent = "Unlock"; }
+  };
+  meta().then((m) => {
+    const h = (m.hint || "").trim();
+    if (!h) return;
+    $("hintText").textContent = h;
+    $("hintRow").hidden = false;
+  }).catch(() => {});
+  $("hintLink").onclick = (e) => {
+    e.preventDefault();
+    const t = $("hintText");
+    t.hidden = !t.hidden;
+    $("hintLink").textContent = t.hidden ? "Show hint" : "Hide hint";
   };
   $("lockBtn").onclick = () => {
     try { localStorage.removeItem(KEK_STORE); } catch (e) {}
