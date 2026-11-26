@@ -1,0 +1,582 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Autobiography of a Yogi</title>
+  <style>
+    :root { --bar: #0f0f0f; --red: #f00; --muted: #aaa; --buf: #717171; --track: #3e3e3e; }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; height: 100%; background: #111; color: #eee;
+      font: 13px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+    body { display: flex; flex-direction: column; }
+    header { display: flex; align-items: center; gap: 8px; padding: 6px 12px;
+      background: var(--bar); flex-shrink: 0; }
+    header h1 { margin: 0; font: 500 14px/1 Georgia, serif; color: #ddd; white-space: nowrap; }
+    #chapter { flex: 1; min-width: 160px; max-width: 420px; background: #1f1f1f;
+      color: #eee; border: 1px solid #333; border-radius: 4px; padding: 5px 8px; }
+    #pager { margin-left: auto; display: flex; align-items: center; gap: 6px; }
+    #pager button, #page { background: #1f1f1f; color: #eee; border: 1px solid #333;
+      border-radius: 4px; padding: 4px 8px; }
+    #page { width: 64px; }
+    #bookwrap { flex: 1; min-height: 0; overflow: auto; padding: 12px 16px;
+      background: #0a0a0a; container-type: size; }
+    #pageslot { display: flex; flex-direction: column; align-items: center;
+      gap: 16px; width: 100%; }
+    .page { flex: none; background: #222; box-shadow: 0 4px 24px #0008;
+      aspect-ratio: 1360 / 1760; }
+    .page img { display: block; width: 100%; height: 100%; object-fit: contain; }
+    #bookwrap.fit-width .page { width: min(100%, 900px); }
+    #bookwrap.fit-height .page { height: 100cqh; width: auto; max-width: 100%; }
+    #fit { margin-left: 4px; }
+    #note { display: none; margin: 0; padding: 48px 16px; text-align: center; color: #888; }
+    #bookwrap.empty #pageslot { display: none; }
+    #bookwrap.empty #note { display: block; }
+    #pageRange { color: #888; }
+    /* YouTube-style player */
+    #player { background: var(--bar); padding: 4px 12px 10px; flex-shrink: 0; user-select: none; }
+    #scrub { position: relative; height: 14px; cursor: pointer; display: flex; align-items: center; }
+    #scrub .track { position: absolute; left: 0; right: 0; height: 3px; background: var(--track); border-radius: 2px; }
+    #scrub:hover .track { height: 5px; }
+    #buf { position: absolute; left: 0; height: 100%; background: var(--buf); width: 0; border-radius: 2px; }
+    #fill { position: absolute; left: 0; height: 100%; background: var(--red); width: 0; border-radius: 2px; }
+    #knob { position: absolute; top: 50%; width: 12px; height: 12px; margin: -6px 0 0 -6px;
+      background: var(--red); border-radius: 50%; left: 0; opacity: 0; }
+    #scrub:hover #knob { opacity: 1; }
+    #tip { position: absolute; bottom: 16px; transform: translateX(-50%); background: #111;
+      color: #fff; font-size: 11px; padding: 2px 6px; border-radius: 2px; display: none; pointer-events: none; white-space: nowrap; }
+    #scrub:hover #tip { display: block; }
+    .row { display: flex; align-items: center; gap: 10px; margin-top: 4px; }
+    .ico { background: none; border: 0; color: #fff; padding: 4px; cursor: pointer; display: inline-flex; }
+    .ico:hover { color: #fff; opacity: .85; }
+    .ico svg { width: 24px; height: 24px; fill: currentColor; }
+    .skip svg { width: 26px; height: 26px; }
+    #clock { color: #ddd; font-variant-numeric: tabular-nums; min-width: 92px; font-size: 12px; }
+    #rate { background: #1f1f1f; color: #eee; border: 1px solid #333; border-radius: 3px; padding: 3px 4px; }
+    .volwrap { position: relative; display: flex; align-items: center; }
+    .volpanel { display: none; position: absolute; bottom: 100%; left: 50%; transform: translateX(-50%);
+      background: #1a1a1a; padding: 10px 6px; border-radius: 4px; }
+    .volwrap:hover .volpanel { display: block; }
+    .volpanel input { writing-mode: vertical-lr; direction: rtl; height: 80px; width: 16px; accent-color: #fff; }
+    .mix { display: flex; align-items: center; gap: 8px; margin-left: auto; color: #ccc; font-size: 12px; }
+    .mix input[type=range] { width: 120px; accent-color: var(--red); }
+    .mix label { display: flex; align-items: center; gap: 6px; }
+    #mixPct, #masterPct { color: #fff; min-width: 3.5em; font-variant-numeric: tabular-nums; }
+    #lock { position: fixed; inset: 0; z-index: 50; background: #0a0a0acc; backdrop-filter: blur(6px);
+      display: flex; align-items: center; justify-content: center; padding: 16px; }
+    #lock.hidden { display: none; }
+    #lockForm { background: #181818; border: 1px solid #333; border-radius: 8px; padding: 22px 22px 16px;
+      width: min(360px, 100%); box-shadow: 0 10px 40px #000a; }
+    #lockForm h2 { margin: 0 0 6px; font: 500 18px/1.2 Georgia, serif; color: #ddd; }
+    #lockForm p { margin: 0 0 12px; color: #999; }
+    #pw { width: 100%; background: #0f0f0f; color: #eee; border: 1px solid #444; border-radius: 4px;
+      padding: 9px 10px; font-size: 15px; }
+    #lockForm .rem { display: flex; align-items: center; gap: 6px; margin: 10px 0 14px; color: #bbb; }
+    #unlock { width: 100%; background: var(--red); color: #fff; border: 0; border-radius: 4px; padding: 9px; font-size: 14px; cursor: pointer; }
+    #unlock:disabled { opacity: .6; cursor: wait; }
+    #lockErr { min-height: 1.4em; margin: 10px 0 0 !important; color: #ff6b6b !important; }
+    #status { color: #aaa; font-size: 12px; font-variant-numeric: tabular-nums; }
+    #lockBtn { color: #888; }
+    #lockBtn svg { width: 18px; height: 18px; }
+    #credit { color: #777; font-size: 11px; white-space: nowrap; }
+    @media (max-width: 560px) { #credit { display: none; } }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Autobiography of a Yogi</h1>
+    <span id="credit">Narrated by Ben Kingsley</span>
+    <select id="chapter" aria-label="Chapter"></select>
+    <button type="button" class="ico" id="fit" aria-label="Fit height">
+      <svg id="icFitH" viewBox="0 0 24 24" width="20" height="20"><path fill="currentColor" d="M7 3H5v4H3v2h6V3H7zm12 4h-2V3h-2v6h6V7h-2zM7 21h2v-6H3v2h2v4h2zm8 0h2v-4h2v-2h-6v6h2z"/></svg>
+      <svg id="icFitW" viewBox="0 0 24 24" width="20" height="20" style="display:none"><path fill="currentColor" d="M3 7V5h4V3h2v6H3V7zm18-2v2h-2v2h6V3h-2v2h-2zM3 17v2h2v2h2v-6H3v2zm14 4h2v-2h2v-2h-6v6h2v-2z"/></svg>
+    </button>
+    <button type="button" class="ico" id="lockBtn" title="Lock (forget password on this device)" aria-label="Lock">
+      <svg viewBox="0 0 24 24"><path d="M12 1a5 5 0 0 0-5 5v3H5v14h14V9h-2V6a5 5 0 0 0-5-5zm-3 8V6a3 3 0 0 1 6 0v3H9z"/></svg>
+    </button>
+    <div id="pager">
+      <button type="button" id="prevPage">‹</button>
+      <input id="page" type="number" min="1" max="364" value="1" aria-label="Page">
+      <span id="pageRange">/ 364</span>
+      <button type="button" id="nextPage">›</button>
+    </div>
+  </header>
+  <div id="bookwrap" class="fit-width"><p id="note"></p><div id="pageslot"></div></div>
+  <div id="player">
+    <div id="scrub" aria-label="Seek">
+      <div class="track"><div id="buf"></div><div id="fill"></div></div>
+      <div id="knob"></div>
+      <div id="tip">0:00</div>
+    </div>
+    <div class="row">
+      <button type="button" class="ico skip" id="back" aria-label="Back 15 seconds">
+        <svg viewBox="0 0 24 24"><path d="M12.5 8c-2.65 0-5.05 1-6.9 2.6L2 7v9h9l-3.62-3.62c1.39-1.16 3.16-1.88 5.12-1.88 3.54 0 6.55 2.31 7.6 5.5l2.37-.78C20.08 11.03 16.61 8 12.5 8z"/></svg>
+      </button>
+      <button type="button" class="ico" id="play" aria-label="Play">
+        <svg id="icPlay" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
+        <svg id="icPause" viewBox="0 0 24 24" style="display:none"><path d="M6 5h4v14H6zm8 0h4v14h-4z"/></svg>
+      </button>
+      <button type="button" class="ico skip" id="fwd" aria-label="Forward 15 seconds">
+        <svg viewBox="0 0 24 24"><path d="M11.5 8c2.65 0 5.05 1 6.9 2.6L22 7v9h-9l3.62-3.62c-1.39-1.16-3.16-1.88-5.12-1.88-3.54 0-6.55 2.31-7.6 5.5l-2.37-.78C3.92 11.03 7.39 8 11.5 8z"/></svg>
+      </button>
+      <span id="clock">0:00 / 0:00</span>
+      <span id="status"></span>
+      <select id="rate" aria-label="Speed">
+        <option value="0.75">0.75×</option>
+        <option value="1" selected>1×</option>
+        <option value="1.25">1.25×</option>
+        <option value="1.5">1.5×</option>
+        <option value="2">2×</option>
+      </select>
+      <div class="volwrap">
+        <button type="button" class="ico" id="mute" aria-label="Volume">
+          <svg id="icVol" viewBox="0 0 24 24"><path d="M3 10v4h4l5 5V5L7 10H3zm13.5 2A4.5 4.5 0 0 0 14 8.23v7.54A4.47 4.47 0 0 0 16.5 12zM14 3.23v2.06a7 7 0 0 1 0 13.42v2.06a9 9 0 0 0 0-17.54z"/></svg>
+        </button>
+        <div class="volpanel"><input id="master" type="range" min="0" max="100" value="100" aria-label="Master volume"></div>
+      </div>
+      <div class="mix">
+        <label>Mix <input id="mix" type="range" min="0" max="100" value="15" aria-label="Mix"> <span id="mixPct">85 / 15</span></label>
+        <span>Master <span id="masterPct">100%</span></span>
+      </div>
+    </div>
+  </div>
+  <audio id="narr" preload="metadata"></audio>
+  <audio id="music" preload="auto" loop></audio>
+  <div id="lock">
+    <form id="lockForm" autocomplete="on">
+      <h2>Autobiography of a Yogi</h2>
+      <p>Enter the password to unlock the audio.</p>
+      <input type="text" name="username" value="yogi-reader" autocomplete="username" hidden>
+      <input id="pw" type="password" autocomplete="current-password" placeholder="Password" required>
+      <label class="rem"><input type="checkbox" id="remember"> Remember on this device</label>
+      <button id="unlock" type="submit">Unlock</button>
+      <p id="lockErr"></p>
+    </form>
+  </div>
+<script>
+(function () {
+  const NONE = null;
+  const CHAPTERS = [
+    ["00-introduction.mp3", "Introduction", NONE, 0],
+    ["00-preface.mp3", "Preface (W. Y. Evans-Wentz)", 6, 0.4289],
+    ...[
+      ["My Parents and Early Life", 7, 0.7829],
+      ["My Mother's Death and the Mystic Amulet", 16, 0.8255],
+      ["The Saint with Two Bodies", 21, 0.6966],
+      ["My Interrupted Flight Toward the Himalayas", 27, 0.2390],
+      ["A \"Perfume Saint\" Displays His Wonders", 38, 0.1199],
+      ["The Tiger Swami", 44, 0.4599],
+      ["The Levitating Saint", 51, 0.4501],
+      ["India's Great Scientist, J. C. Bose", 56, 0.3651],
+      ["The Blissful Devotee and His Cosmic Romance", 63, 0.8656],
+      ["I Meet My Master, Sri Yukteswar", 70, 0.2636],
+      ["Two Penniless Boys in Brindaban", 78, 0.4703],
+      ["Years in My Master's Hermitage", 86, 0.7719],
+      ["The Sleepless Saint", 110, 0.7872],
+      ["An Experience in Cosmic Consciousness", 116, 0.4991],
+      ["The Cauliflower Robbery", 122, 0.5285],
+      ["Outwitting the Stars", 131, 0.0119],
+      ["Sasi and the Three Sapphires", 138, 0.8289],
+      ["A Mohammedan Wonder-Worker", 143, 0.7653],
+      ["My Master, in Calcutta, Appears in Serampore", 148, 0.3201],
+      ["We Do Not Visit Kashmir", 151, 0.1639],
+      ["We Visit Kashmir", 155, 0.2297],
+      ["The Heart of a Stone Image", 162, 0.1795],
+      ["I Receive My University Degree", 168, 0.5245],
+      ["I Become a Monk of the Swami Order", 174, 0.0246],
+      ["Brother Ananta and Sister Nalini", 180, 0.3226],
+      ["The Science of Kriya Yoga", 184, 0.6035],
+      ["Founding of a Yoga School at Ranchi", 190, 0.7923],
+      ["Kashi, Reborn and Discovered", 198, 0.0890],
+      ["Rabindranath Tagore and I Compare Schools", 202, 0.6597],
+      ["The Law of Miracles", 206, 0.1985],
+      ["An Interview with the Sacred Mother", 214, 0.6453],
+      ["Rama Is Raised from the Dead", 222, 0.3975],
+      ["Babaji, the Yogi-Christ of Modern India", 228, 0.4772],
+      ["Materializing a Palace in the Himalayas", 235, 0.2297],
+      ["The Christlike Life of Lahiri Mahasaya", 244, 0.5021],
+      ["Babaji's Interest in the West", 254, 0.1225],
+      ["I Go to America", 262, 0.0913],
+      ["Luther Burbank — A Saint Amid the Roses", 269, 0.4633],
+      ["Therese Neumann, the Catholic Stigmatist", 274, 0.3079],
+      ["I Return to India", 281, 0.2888],
+      ["An Idyl in South India", 287, 0.1667],
+      ["Last Days with My Guru", 296, 0.8022],
+      ["The Resurrection of Sri Yukteswar", 310, 0.0984],
+      ["With Mahatma Gandhi at Wardha", 324, 0.5172],
+      ["The Bengali \"Joy-Permeated Mother\"", 338, 0.1851],
+      ["The Woman Yogi Who Never Eats", 342, 0.4315],
+      ["I Return to the West", 351, 0.6266],
+      ["At Encinitas in California", 356, 0.2952],
+      ["The Years 1940–1951", NONE, 0]
+    ].map((row, i) => ["ch" + String(i + 1).padStart(2, "0") + ".mp3", (i + 1) + ". " + row[0], row[1], row[2]]),
+    ["zz-afterword.mp3", "Afterword", NONE, 0]
+  ];
+  const PAGES = 364;
+  const $ = (id) => document.getElementById(id);
+  const narr = $("narr"), music = $("music"), book = $("bookwrap"), stack = $("pageslot");
+  // ---- encrypted audio ----
+  const te = new TextEncoder();
+  const b64d = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
+  const b64e = (u) => btoa(String.fromCharCode.apply(null, Array.from(u)));
+  const hexd = (h) => new Uint8Array(h.match(/../g).map((x) => parseInt(x, 16)));
+  const KEK_STORE = "aoy-reader-kek";
+  let META = null, DK = null, resolveKey;
+  const keyReady = new Promise((r) => { resolveKey = r; });
+  async function meta() {
+    if (!META) META = await (await fetch("keys.json", { cache: "no-cache" })).json();
+    return META;
+  }
+  async function deriveKek(pw) {
+    const m = await meta();
+    const base = await crypto.subtle.importKey("raw", te.encode(pw), "PBKDF2", false, ["deriveBits"]);
+    return new Uint8Array(await crypto.subtle.deriveBits(
+      { name: "PBKDF2", hash: m.kdf.hash, salt: b64d(m.kdf.salt), iterations: m.kdf.iterations }, base, 256));
+  }
+  async function unwrapWith(kekRaw) {
+    const m = await meta();
+    const kek = await crypto.subtle.importKey("raw", kekRaw, "AES-GCM", false, ["decrypt"]);
+    const raw = await crypto.subtle.decrypt(
+      { name: "AES-GCM", iv: b64d(m.wrap.iv), additionalData: te.encode(m.wrap.aad) }, kek, b64d(m.wrap.data));
+    return crypto.subtle.importKey("raw", raw, { name: "AES-CTR" }, false, ["decrypt"]);
+  }
+  async function fetchDecrypt(path, onProgress) {
+    const m = await meta();
+    const r = await fetch(path);
+    if (!r.ok) throw new Error(path + ": HTTP " + r.status);
+    const total = +r.headers.get("content-length") || 0;
+    let buf;
+    if (r.body && total) {
+      buf = new Uint8Array(total);
+      const rd = r.body.getReader();
+      let got = 0;
+      for (;;) {
+        const { done, value } = await rd.read();
+        if (done) break;
+        if (got + value.length > buf.length) { const nb = new Uint8Array(Math.max(buf.length * 2, got + value.length)); nb.set(buf); buf = nb; }
+        buf.set(value, got); got += value.length;
+        if (onProgress) onProgress(got / total);
+      }
+      if (got !== buf.length) buf = buf.subarray(0, got);
+    } else {
+      buf = new Uint8Array(await r.arrayBuffer());
+    }
+    const pt = await crypto.subtle.decrypt({ name: "AES-CTR", counter: hexd(m.files[path]), length: 64 }, DK, buf);
+    return URL.createObjectURL(new Blob([pt], { type: "audio/mpeg" }));
+  }
+  function setStatus(t) { $("status").textContent = t || ""; }
+  async function startWithKek(kekRaw, remember) {
+    DK = await unwrapWith(kekRaw);
+    if (remember) { try { localStorage.setItem(KEK_STORE, b64e(kekRaw)); } catch (e) {} }
+    $("lock").classList.add("hidden");
+    resolveKey();
+    fetchDecrypt("music/bg-cello.enc").then((u) => {
+      music.src = u;
+      if (!narr.paused) music.play().catch(() => {});
+    }).catch((e) => console.error("music", e));
+  }
+  $("lockForm").onsubmit = async (e) => {
+    e.preventDefault();
+    const btn = $("unlock");
+    btn.disabled = true; btn.textContent = "Unlocking…"; $("lockErr").textContent = "";
+    try {
+      const kek = await deriveKek($("pw").value);
+      await startWithKek(kek, $("remember").checked);
+    } catch (err) {
+      console.warn(err);
+      $("lockErr").textContent = "Wrong password. Try again.";
+      $("pw").select();
+    } finally { btn.disabled = false; btn.textContent = "Unlock"; }
+  };
+  $("lockBtn").onclick = () => {
+    try { localStorage.removeItem(KEK_STORE); } catch (e) {}
+    location.reload();
+  };
+  (async () => {
+    let stored = null;
+    try { stored = localStorage.getItem(KEK_STORE); } catch (e) {}
+    if (stored) {
+      try { await startWithKek(b64d(stored), false); return; }
+      catch (e) { try { localStorage.removeItem(KEK_STORE); } catch (e2) {} }
+    }
+    $("pw").focus();
+  })();
+  let narrUrl = null, loadToken = 0, loadedCh = -1, pendingPos = 0;
+  async function setNarr(i) {
+    const tok = ++loadToken;
+    await keyReady;
+    if (tok !== loadToken) return false;
+    const path = "audio/" + CHAPTERS[i][0].replace(/\.mp3$/, ".enc");
+    setStatus("Loading…");
+    const url = await fetchDecrypt(path, (f) => { if (tok === loadToken) setStatus("Loading " + Math.round(f * 100) + "%"); });
+    if (tok !== loadToken) { URL.revokeObjectURL(url); return false; }
+    const old = narrUrl;
+    narrUrl = url;
+    narr.src = url;
+    if (old) URL.revokeObjectURL(old);
+    setStatus("");
+    return true;
+  }
+  let cur = -1, page = 1, dragging = false, fit = "width", pageEditing = false;
+  let rangeStart = 0, rangeEnd = 0;
+  for (let i = 0; i < CHAPTERS.length; i++) {
+    if (!CHAPTERS[i][2]) { CHAPTERS[i][4] = null; continue; }
+    let end = PAGES;
+    for (let j = i + 1; j < CHAPTERS.length; j++) {
+      if (CHAPTERS[j][2]) { end = CHAPTERS[j][2]; break; }
+    }
+    CHAPTERS[i][4] = end;
+  }
+
+  function fmt(s, asH) {
+    if (!isFinite(s) || s < 0) s = 0;
+    s = Math.floor(s);
+    const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), x = String(s % 60).padStart(2, "0");
+    if (asH || h) return h + ":" + String(m).padStart(2, "0") + ":" + x;
+    return m + ":" + x;
+  }
+  function fillPages(from, to) {
+    stack.innerHTML = "";
+    const frag = document.createDocumentFragment();
+    for (let i = from; i <= to; i++) {
+      const box = document.createElement("div");
+      box.className = "page";
+      box.dataset.page = i;
+      const img = document.createElement("img");
+      img.loading = "lazy";
+      img.width = 1360;
+      img.height = 1760;
+      img.alt = "";
+      img.src = "pages/p-" + String(i).padStart(3, "0") + ".jpg";
+      box.appendChild(img);
+      frag.appendChild(box);
+    }
+    stack.appendChild(frag);
+  }
+  function metrics() {
+    const el = stack.querySelector(".page");
+    if (!el) return { pageH: 0, gap: 16, origin: 0, stride: 0 };
+    const h = el.getBoundingClientRect().height;
+    const gap = parseFloat(getComputedStyle(stack).gap) || 16;
+    const b = book.getBoundingClientRect();
+    const origin = el.getBoundingClientRect().top - b.top + book.scrollTop;
+    return { pageH: h, gap, origin, stride: h + gap };
+  }
+  function scrollYFor(n, frac) {
+    const { pageH, stride, origin } = metrics();
+    if (!stride) return 0;
+    return origin + (n - rangeStart) * stride + Math.max(0, Math.min(1, frac || 0)) * pageH;
+  }
+  function showPage(n, frac) {
+    if (!rangeStart) return;
+    page = Math.max(rangeStart, Math.min(rangeEnd, n | 0));
+    $("page").value = page;
+    const go = () => { book.scrollTop = scrollYFor(page, frac || 0); save(); };
+    requestAnimationFrame(() => requestAnimationFrame(go));
+  }
+  function syncPageFromScroll() {
+    if (pageEditing || !rangeStart) return;
+    const { stride, origin } = metrics();
+    if (!stride) return;
+    const y = Math.max(0, book.scrollTop - origin);
+    const n = Math.max(rangeStart, Math.min(rangeEnd, rangeStart + Math.floor(y / stride + 0.001)));
+    if (n !== page) { page = n; $("page").value = n; }
+  }
+  CHAPTERS.forEach((ch, i) => {
+    const o = document.createElement("option");
+    o.value = i;
+    o.textContent = ch[1] + (ch[2] ? "  · p." + ch[2] + "–" + ch[4] : "");
+    $("chapter").appendChild(o);
+  });
+
+  function applyMix() {
+    const master = +$("master").value / 100;
+    const mix = +$("mix").value / 100;
+    narr.volume = master * (1 - mix);
+    music.volume = master * mix;
+    $("mixPct").textContent = Math.round((1 - mix) * 100) + " / " + Math.round(mix * 100);
+    $("masterPct").textContent = Math.round(master * 100) + "%";
+  }
+  function save() {
+    try {
+      localStorage.setItem("aoy-reader", JSON.stringify({
+        ch: cur, pos: (loadedCh === cur ? narr.currentTime : pendingPos) || 0, page, yFrac: currentFrac(), fit,
+        rate: narr.playbackRate, mix: +$("mix").value, master: +$("master").value
+      }));
+    } catch (e) {}
+  }
+  function loadChapter(i, pos, autoplay, resumePage, resumeFrac) {
+    cur = i;
+    const ch = CHAPTERS[i];
+    $("chapter").value = String(i);
+    pendingPos = pos || 0;
+    loadedCh = -1;
+    narr.pause();
+    rangeStart = ch[2] || 0;
+    rangeEnd = ch[4] || 0;
+    const note = $("note");
+    if (!rangeStart) {
+      stack.innerHTML = "";
+      note.textContent = "No pages in this 1946 edition.";
+      book.classList.add("empty");
+      $("page").value = "";
+      $("pageRange").textContent = "";
+      $("pager").style.visibility = "hidden";
+      $("fit").style.visibility = "hidden";
+    } else {
+      book.classList.remove("empty");
+      note.textContent = "";
+      $("pager").style.visibility = "visible";
+      $("fit").style.visibility = "visible";
+      fillPages(rangeStart, rangeEnd);
+      $("page").min = rangeStart;
+      $("page").max = rangeEnd;
+      $("pageRange").textContent = "/ " + rangeEnd;
+      if (resumePage) showPage(resumePage, resumeFrac || 0);
+      else showPage(rangeStart, ch[3] || 0);
+    }
+    const go = () => {
+      loadedCh = i;
+      if (pos) narr.currentTime = Math.min(pos, Math.max(0, (narr.duration || 1) - 0.25));
+      if (autoplay) toggle(true);
+      save();
+    };
+    setNarr(i).then((ok) => {
+      if (!ok) return;
+      if (narr.readyState >= 1) go();
+      else narr.addEventListener("loadedmetadata", go, { once: true });
+    }).catch((e) => { console.error(e); setStatus("Couldn't load audio — " + e.message); });
+  }
+  function toggle(on) {
+    const play = on === true || (on !== false && narr.paused);
+    if (play) {
+      narr.play().catch(() => {});
+      music.play().catch(() => {});
+    } else {
+      narr.pause();
+      music.pause();
+    }
+  }
+  function skip(d) {
+    narr.currentTime = Math.max(0, Math.min((narr.duration || 0) - 0.25, narr.currentTime + d));
+  }
+  function fracAt(e) {
+    const r = $("scrub").getBoundingClientRect();
+    return Math.max(0, Math.min(1, (e.clientX - r.left) / r.width));
+  }
+  function paint() {
+    const d = narr.duration || 0, t = narr.currentTime || 0;
+    const p = d ? t / d : 0;
+    $("fill").style.width = (p * 100) + "%";
+    $("knob").style.left = (p * 100) + "%";
+    $("clock").textContent = fmt(t) + " / " + fmt(d, d >= 3600);
+    if (narr.buffered && narr.buffered.length && d) {
+      const end = narr.buffered.end(narr.buffered.length - 1);
+      $("buf").style.width = (end / d * 100) + "%";
+    }
+  }
+  $("chapter").onchange = (e) => loadChapter(+e.target.value, 0, !narr.paused);
+  $("prevPage").onclick = () => showPage(page - 1, 0);
+  $("nextPage").onclick = () => showPage(page + 1, 0);
+  $("page").onfocus = () => { pageEditing = true; };
+  $("page").onblur = () => { pageEditing = false; };
+  $("page").onchange = () => { pageEditing = false; showPage(+$("page").value, 0); };
+  $("play").onclick = () => toggle();
+  $("back").onclick = () => skip(-15);
+  $("fwd").onclick = () => skip(15);
+  $("rate").onchange = (e) => { narr.playbackRate = +e.target.value; save(); };
+  $("mix").oninput = () => { applyMix(); };
+  $("mix").onchange = save;
+  $("master").oninput = () => { applyMix(); };
+  $("master").onchange = save;
+  $("mute").onclick = () => {
+    if (+$("master").value === 0) $("master").value = 100;
+    else $("master").value = 0;
+    applyMix(); save();
+  };
+  const scrub = $("scrub");
+  scrub.onmousemove = (e) => {
+    const f = fracAt(e);
+    $("tip").style.left = (f * 100) + "%";
+    $("tip").textContent = fmt(f * (narr.duration || 0));
+  };
+  scrub.onmousedown = (e) => {
+    dragging = true;
+    if (narr.duration) narr.currentTime = fracAt(e) * narr.duration;
+    paint();
+  };
+  window.addEventListener("mousemove", (e) => {
+    if (!dragging) return;
+    if (narr.duration) narr.currentTime = fracAt(e) * narr.duration;
+    paint();
+  });
+  window.addEventListener("mouseup", () => { dragging = false; });
+  narr.ontimeupdate = paint;
+  narr.onprogress = paint;
+  narr.onplay = () => {
+    $("icPlay").style.display = "none";
+    $("icPause").style.display = "block";
+    if (music.paused) music.play().catch(() => {});
+  };
+  narr.onpause = () => {
+    $("icPlay").style.display = "block";
+    $("icPause").style.display = "none";
+    music.pause();
+    save();
+  };
+  narr.onended = () => { if (cur < CHAPTERS.length - 1) loadChapter(cur + 1, 0, true); };
+  setInterval(() => { if (!narr.paused) save(); }, 5000);
+  window.addEventListener("beforeunload", save);
+  document.addEventListener("keydown", (e) => {
+    const tag = e.target.tagName;
+    if (tag === "INPUT" && e.target.type !== "range") {
+      if (e.code === "Space" || e.key === "ArrowLeft" || e.key === "ArrowRight") return;
+    }
+    if (tag === "SELECT") return;
+    if (e.code === "Space") { e.preventDefault(); toggle(); }
+    else if (e.key === "ArrowRight") { e.preventDefault(); skip(e.shiftKey ? 30 : 15); }
+    else if (e.key === "ArrowLeft") { e.preventDefault(); skip(e.shiftKey ? -30 : -15); }
+    else if (e.key === "[" || e.key === "PageUp") { e.preventDefault(); showPage(page - 1, 0); }
+    else if (e.key === "]" || e.key === "PageDown") { e.preventDefault(); showPage(page + 1, 0); }
+  });
+
+  let st = {};
+  try { st = JSON.parse(localStorage.getItem("aoy-reader") || "{}"); } catch (e) {}
+  function currentFrac() {
+    const { pageH, stride, origin } = metrics();
+    if (!pageH) return 0;
+    if (!rangeStart || !pageH) return 0;
+    return Math.max(0, Math.min(1, (book.scrollTop - origin - (page - rangeStart) * stride) / pageH));
+  }
+  function applyFitClass() {
+    book.className = "fit-" + fit + (rangeStart ? "" : " empty");
+    $("icFitH").style.display = fit === "width" ? "block" : "none";
+    $("icFitW").style.display = fit === "height" ? "block" : "none";
+    $("fit").setAttribute("aria-label", fit === "width" ? "Fit height" : "Fit width");
+  }
+  function setFit(mode) {
+    const frac = currentFrac();
+    const keep = page;
+    fit = mode === "height" ? "height" : "width";
+    applyFitClass();
+    if (rangeStart) showPage(keep, frac);
+  }
+  $("fit").onclick = () => setFit(fit === "width" ? "height" : "width");
+  window.addEventListener("resize", () => {
+    const frac = currentFrac();
+    const keep = page;
+    requestAnimationFrame(() => requestAnimationFrame(() => showPage(keep, frac)));
+  });
+  book.addEventListener("scroll", () => { syncPageFromScroll(); }, { passive: true });
+  if (st.rate) { narr.playbackRate = st.rate; $("rate").value = String(st.rate); }
+  if (st.mix != null) $("mix").value = st.mix;
+  if (st.master != null) $("master").value = st.master;
+  applyMix();
+  if (st.fit === "height") fit = "height";
+  applyFitClass();
+  const startCh = (st.ch >= 0 && st.ch < CHAPTERS.length) ? st.ch : 2;
+  loadChapter(startCh, st.pos || 0, false, st.page, st.yFrac);
+})();
+</script>
+</body>
+</html>
