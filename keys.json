@@ -1,16 +1,17 @@
 {
  "v": 1,
+ "hint": "merapuranaamyogireader",
  "kdf": {
   "name": "PBKDF2",
   "hash": "SHA-256",
   "iterations": 1000000,
-  "salt": "R43imyT8Ez/pvzExom40AQ=="
+  "salt": "6UZ7VJzNZWRTcdfCg1UJyA=="
  },
  "wrap": {
   "name": "AES-GCM",
-  "iv": "rgitLmIofKOAd69X",
+  "iv": "ibn4L+dQxnF54Xf0",
   "aad": "yogi-reader-v1",
-  "data": "78Z7T2JIlqBgmxyI8pDSG/aZAUMR11jOb6KFOS+PC6oM1qhdIv4gIZyNLuM0eSmY"
+  "data": "9cyhZW+msl8hZjKL22zelQjE+D1ZvKQ/5EI6G+iUfxkCUq97tVL9VhdvuoF5qr/3"
  },
  "cipher": "AES-CTR-256 (counter = 16-byte iv, low 64 bits)",
  "files": {
