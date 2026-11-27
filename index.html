@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Autobiography of a Yogi</title>
   <style>
-    :root { --bar: #0f0f0f; --red: #f00; --muted: #aaa; --buf: #717171; --track: #3e3e3e; }
+    :root { --bar: #0f0f0f; --red: #f00; --buf: #717171; --track: #3e3e3e; }
     * { box-sizing: border-box; }
     html, body { margin: 0; height: 100%; background: #111; color: #eee;
       font: 13px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
@@ -19,15 +19,20 @@
     #pager button, #page { background: #1f1f1f; color: #eee; border: 1px solid #333;
       border-radius: 4px; padding: 4px 8px; }
     #page { width: 64px; }
-    #bookwrap { flex: 1; min-height: 0; overflow: auto; padding: 12px 16px;
-      background: #0a0a0a; container-type: size; }
+    #bookwrap { --z: 1; flex: 1; min-height: 0; overflow: auto; padding: 12px 16px;
+      background: #0a0a0a; container-type: size; overscroll-behavior: contain; }
     #pageslot { display: flex; flex-direction: column; align-items: center;
-      gap: 16px; width: 100%; }
+      gap: 16px; width: max-content; min-width: 100%; }
     .page { flex: none; background: #222; box-shadow: 0 4px 24px #0008;
       aspect-ratio: 1360 / 1760; }
     .page img { display: block; width: 100%; height: 100%; object-fit: contain; }
-    #bookwrap.fit-width .page { width: min(100%, 900px); }
-    #bookwrap.fit-height .page { height: 100cqh; width: auto; max-width: 100%; }
+    #bookwrap.fit-width .page { width: calc(min(100cqw, 900px) * var(--z)); }
+    #bookwrap.fit-height .page { height: calc(100cqh * var(--z)); width: auto; max-width: calc(100cqw * var(--z)); }
+    #zoom { display: flex; align-items: center; gap: 2px; }
+    #zoom button { background: #1f1f1f; color: #eee; border: 1px solid #333; border-radius: 4px;
+      padding: 4px 8px; min-width: 28px; font: inherit; cursor: pointer; }
+    #zoom button:disabled { opacity: .4; cursor: default; }
+    #zoomPct { min-width: 52px !important; font-variant-numeric: tabular-nums; }
     #fit { margin-left: 4px; }
     #note { display: none; margin: 0; padding: 48px 16px; text-align: center; color: #888; }
     #bookwrap.empty #pageslot { display: none; }
@@ -35,20 +40,24 @@
     #pageRange { color: #888; }
     /* YouTube-style player */
     #player { background: var(--bar); padding: 4px 12px 10px; flex-shrink: 0; user-select: none; }
-    #scrub { position: relative; height: 14px; cursor: pointer; display: flex; align-items: center; }
+    #scrub { position: relative; height: 14px; cursor: pointer; display: flex; align-items: center; touch-action: none; }
     #scrub .track { position: absolute; left: 0; right: 0; height: 3px; background: var(--track); border-radius: 2px; }
     #scrub:hover .track { height: 5px; }
     #buf { position: absolute; left: 0; height: 100%; background: var(--buf); width: 0; border-radius: 2px; }
     #fill { position: absolute; left: 0; height: 100%; background: var(--red); width: 0; border-radius: 2px; }
     #knob { position: absolute; top: 50%; width: 12px; height: 12px; margin: -6px 0 0 -6px;
       background: var(--red); border-radius: 50%; left: 0; opacity: 0; }
-    #scrub:hover #knob { opacity: 1; }
+    #scrub:hover #knob, #scrub:focus-visible #knob, #scrub.dragging #knob { opacity: 1; }
     #tip { position: absolute; bottom: 16px; transform: translateX(-50%); background: #111;
       color: #fff; font-size: 11px; padding: 2px 6px; border-radius: 2px; display: none; pointer-events: none; white-space: nowrap; }
     #scrub:hover #tip { display: block; }
     .row { display: flex; align-items: center; gap: 10px; margin-top: 4px; }
     .ico { background: none; border: 0; color: #fff; padding: 4px; cursor: pointer; display: inline-flex; }
-    .ico:hover { color: #fff; opacity: .85; }
+    .ico:hover { opacity: .85; }
+    .ico:focus-visible, #zoom button:focus-visible, #pager button:focus-visible, #scrub:focus-visible,
+    .linklike:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+    #play #icPause, #play.playing #icPlay { display: none; }
+    #play.playing #icPause { display: block; }
     .ico svg { width: 24px; height: 24px; fill: currentColor; }
     .skip svg { width: 26px; height: 26px; }
     #clock { color: #ddd; font-variant-numeric: tabular-nums; min-width: 92px; font-size: 12px; }
@@ -56,7 +65,7 @@
     .volwrap { position: relative; display: flex; align-items: center; }
     .volpanel { display: none; position: absolute; bottom: 100%; left: 50%; transform: translateX(-50%);
       background: #1a1a1a; padding: 10px 6px; border-radius: 4px; }
-    .volwrap:hover .volpanel { display: block; }
+    .volwrap:hover .volpanel, .volwrap:focus-within .volpanel { display: block; }
     .volpanel input { writing-mode: vertical-lr; direction: rtl; height: 80px; width: 16px; accent-color: #fff; }
     .mix { display: flex; align-items: center; gap: 8px; margin-left: auto; color: #ccc; font-size: 12px; }
     .mix input[type=range] { width: 120px; accent-color: var(--red); }
@@ -76,7 +85,9 @@
     #unlock:disabled { opacity: .6; cursor: wait; }
     #lockErr { min-height: 1.4em; margin: 10px 0 0 !important; color: #ff6b6b !important; }
     #hintRow { margin: 6px 0 0; font-size: 12px; color: #888; }
-    #hintRow a { color: #888; text-decoration: underline dotted; }
+    .linklike { background: none; border: 0; padding: 2px 0; font: inherit; color: #888;
+      text-decoration: underline dotted; cursor: pointer; }
+    .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
     #hintText { color: #aaa; margin-left: 4px; word-break: break-all; }
     #status { color: #aaa; font-size: 12px; font-variant-numeric: tabular-nums; }
     #lockBtn { color: #888; }
@@ -90,6 +101,7 @@
       #page, #chapter, #rate { min-height: 40px; }
       #scrub { height: 24px; }
       .mix input[type=range] { height: 32px; }
+      #zoom button { min-width: 40px; min-height: 40px; }
     }
     @media (pointer: coarse) and (max-height: 500px) {
       header { padding: 2px 10px; }
@@ -101,7 +113,11 @@
       html, body { overflow-x: hidden; }
       header { flex-wrap: wrap; gap: 4px 6px; padding: 4px 8px 6px; }
       header h1 { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; font-size: 13px; }
-      #chapter { order: 10; flex: 1 1 100%; max-width: none; min-width: 0; min-height: 40px; font-size: 14px; }
+      header::after { content: ""; order: 9; flex: 1 1 100%; height: 0; }
+      #chapter { order: 10; flex: 1 1 0; max-width: none; min-width: 0; min-height: 40px; font-size: 14px; }
+      #zoom { order: 11; }
+      #zoom button { min-width: 40px; min-height: 40px; padding: 0 6px; font-size: 16px; }
+      #zoomPct { min-width: 54px !important; font-size: 13px !important; }
       #pager { margin-left: 0; gap: 4px; }
       #pager button { min-width: 40px; min-height: 40px; padding: 0; font-size: 18px; }
       #page { width: 52px; min-height: 40px; padding: 4px; font-size: 14px; }
@@ -128,40 +144,45 @@
     <span id="credit">Narrated by Ben Kingsley</span>
     <select id="chapter" aria-label="Chapter"></select>
     <button type="button" class="ico" id="fit" aria-label="Fit height">
-      <svg id="icFitH" viewBox="0 0 24 24" width="20" height="20"><path fill="currentColor" d="M7 3H5v4H3v2h6V3H7zm12 4h-2V3h-2v6h6V7h-2zM7 21h2v-6H3v2h2v4h2zm8 0h2v-4h2v-2h-6v6h2z"/></svg>
-      <svg id="icFitW" viewBox="0 0 24 24" width="20" height="20" style="display:none"><path fill="currentColor" d="M3 7V5h4V3h2v6H3V7zm18-2v2h-2v2h6V3h-2v2h-2zM3 17v2h2v2h2v-6H3v2zm14 4h2v-2h2v-2h-6v6h2v-2z"/></svg>
+      <svg id="icFitH" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M7 3H5v4H3v2h6V3H7zm12 4h-2V3h-2v6h6V7h-2zM7 21h2v-6H3v2h2v4h2zm8 0h2v-4h2v-2h-6v6h2z"/></svg>
+      <svg id="icFitW" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" hidden><path fill="currentColor" d="M3 7V5h4V3h2v6H3V7zm18-2v2h-2v2h6V3h-2v2h-2zM3 17v2h2v2h2v-6H3v2zm14 4h2v-2h2v-2h-6v6h2v-2z"/></svg>
     </button>
-    <button type="button" class="ico" id="lockBtn" title="Lock (forget password on this device)" aria-label="Lock">
-      <svg viewBox="0 0 24 24"><path d="M12 1a5 5 0 0 0-5 5v3H5v14h14V9h-2V6a5 5 0 0 0-5-5zm-3 8V6a3 3 0 0 1 6 0v3H9z"/></svg>
+    <div id="zoom" role="group" aria-label="Page zoom">
+      <button type="button" id="zoomOut" aria-label="Zoom out">−</button>
+      <button type="button" id="zoomPct" title="Reset zoom to fit" aria-label="Zoom 100%. Reset to fit">100%</button>
+      <button type="button" id="zoomIn" aria-label="Zoom in">+</button>
+    </div>
+    <button type="button" class="ico" id="lockBtn" title="Lock (forget password on this device)" aria-label="Lock and forget password on this device">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 1a5 5 0 0 0-5 5v3H5v14h14V9h-2V6a5 5 0 0 0-5-5zm-3 8V6a3 3 0 0 1 6 0v3H9z"/></svg>
     </button>
     <div id="pager">
-      <button type="button" id="prevPage">‹</button>
-      <input id="page" type="number" min="1" max="364" value="1" aria-label="Page">
+      <button type="button" id="prevPage" aria-label="Previous page">‹</button>
+      <input id="page" type="number" min="1" max="364" value="1" aria-label="Page number">
       <span id="pageRange">/ 364</span>
-      <button type="button" id="nextPage">›</button>
+      <button type="button" id="nextPage" aria-label="Next page">›</button>
     </div>
   </header>
-  <div id="bookwrap" class="fit-width"><p id="note"></p><div id="pageslot"></div></div>
+  <main id="bookwrap" class="fit-width" tabindex="-1" aria-label="Book pages"><p id="note"></p><div id="pageslot"></div></main>
   <div id="player">
-    <div id="scrub" aria-label="Seek">
+    <div id="scrub" role="slider" tabindex="0" aria-label="Seek" aria-valuemin="0" aria-valuemax="0" aria-valuenow="0" aria-valuetext="0:00">
       <div class="track"><div id="buf"></div><div id="fill"></div></div>
       <div id="knob"></div>
-      <div id="tip">0:00</div>
+      <div id="tip" aria-hidden="true">0:00</div>
     </div>
     <div class="row">
       <button type="button" class="ico skip" id="back" aria-label="Back 15 seconds">
-        <svg viewBox="0 0 24 24"><path d="M12.5 8c-2.65 0-5.05 1-6.9 2.6L2 7v9h9l-3.62-3.62c1.39-1.16 3.16-1.88 5.12-1.88 3.54 0 6.55 2.31 7.6 5.5l2.37-.78C20.08 11.03 16.61 8 12.5 8z"/></svg>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12.5 8c-2.65 0-5.05 1-6.9 2.6L2 7v9h9l-3.62-3.62c1.39-1.16 3.16-1.88 5.12-1.88 3.54 0 6.55 2.31 7.6 5.5l2.37-.78C20.08 11.03 16.61 8 12.5 8z"/></svg>
       </button>
       <button type="button" class="ico" id="play" aria-label="Play">
-        <svg id="icPlay" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
-        <svg id="icPause" viewBox="0 0 24 24" style="display:none"><path d="M6 5h4v14H6zm8 0h4v14h-4z"/></svg>
+        <svg id="icPlay" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg>
+        <svg id="icPause" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 5h4v14H6zm8 0h4v14h-4z"/></svg>
       </button>
       <button type="button" class="ico skip" id="fwd" aria-label="Forward 15 seconds">
-        <svg viewBox="0 0 24 24"><path d="M11.5 8c2.65 0 5.05 1 6.9 2.6L22 7v9h-9l3.62-3.62c-1.39-1.16-3.16-1.88-5.12-1.88-3.54 0-6.55 2.31-7.6 5.5l-2.37-.78C3.92 11.03 7.39 8 11.5 8z"/></svg>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11.5 8c2.65 0 5.05 1 6.9 2.6L22 7v9h-9l3.62-3.62c-1.39-1.16-3.16-1.88-5.12-1.88-3.54 0-6.55 2.31-7.6 5.5l-2.37-.78C3.92 11.03 7.39 8 11.5 8z"/></svg>
       </button>
       <span id="clock">0:00 / 0:00</span>
-      <span id="status"></span>
-      <select id="rate" aria-label="Speed">
+      <span id="status" role="status" aria-live="polite"></span>
+      <select id="rate" aria-label="Playback speed">
         <option value="0.75">0.75×</option>
         <option value="1" selected>1×</option>
         <option value="1.25">1.25×</option>
@@ -169,36 +190,37 @@
         <option value="2">2×</option>
       </select>
       <div class="volwrap">
-        <button type="button" class="ico" id="mute" aria-label="Volume">
-          <svg id="icVol" viewBox="0 0 24 24"><path d="M3 10v4h4l5 5V5L7 10H3zm13.5 2A4.5 4.5 0 0 0 14 8.23v7.54A4.47 4.47 0 0 0 16.5 12zM14 3.23v2.06a7 7 0 0 1 0 13.42v2.06a9 9 0 0 0 0-17.54z"/></svg>
+        <button type="button" class="ico" id="mute" aria-label="Mute" aria-pressed="false">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10v4h4l5 5V5L7 10H3zm13.5 2A4.5 4.5 0 0 0 14 8.23v7.54A4.47 4.47 0 0 0 16.5 12zM14 3.23v2.06a7 7 0 0 1 0 13.42v2.06a9 9 0 0 0 0-17.54z"/></svg>
         </button>
         <div class="volpanel"><input id="master" type="range" min="0" max="100" value="100" aria-label="Master volume"></div>
       </div>
       <div class="mix">
-        <label>Mix <input id="mix" type="range" min="0" max="100" value="15" aria-label="Mix"> <span id="mixPct">85 / 15</span></label>
+        <label>Mix <input id="mix" type="range" min="0" max="100" value="15" aria-label="Mix: narration versus music"> <span id="mixPct">85 / 15</span></label>
         <span>Master <span id="masterPct">100%</span></span>
       </div>
     </div>
   </div>
   <audio id="narr" preload="metadata"></audio>
   <audio id="music" preload="auto" loop></audio>
-  <div id="lock">
+  <div id="lock" role="dialog" aria-modal="true" aria-labelledby="lockTitle">
     <form id="lockForm" autocomplete="on">
-      <h2>Autobiography of a Yogi</h2>
+      <h2 id="lockTitle">Autobiography of a Yogi</h2>
       <p>Enter the password to unlock the audio.</p>
       <input type="text" name="username" value="yogi-reader" autocomplete="username" hidden>
+      <label for="pw" class="sr-only">Password</label>
       <input id="pw" type="password" autocomplete="current-password" placeholder="Password" required>
-      <div id="hintRow" hidden><a href="#" id="hintLink">Show hint</a> <span id="hintText" hidden></span></div>
+      <div id="hintRow" hidden><button type="button" class="linklike" id="hintLink" aria-expanded="false" aria-controls="hintText">Show hint</button> <span id="hintText" hidden></span></div>
       <label class="rem"><input type="checkbox" id="remember"> Remember on this device</label>
       <button id="unlock" type="submit">Unlock</button>
-      <p id="lockErr"></p>
+      <p id="lockErr" role="alert"></p>
     </form>
   </div>
 <script>
 (function () {
-  const NONE = null;
+  "use strict";
   const CHAPTERS = [
-    ["00-introduction.mp3", "Introduction", NONE, 0],
+    ["00-introduction.mp3", "Introduction", null, 0],
     ["00-preface.mp3", "Preface (W. Y. Evans-Wentz)", 6, 0.4289],
     ...[
       ["My Parents and Early Life", 7, 0.7829],
@@ -249,23 +271,53 @@
       ["The Woman Yogi Who Never Eats", 342, 0.4315],
       ["I Return to the West", 351, 0.6266],
       ["At Encinitas in California", 356, 0.2952],
-      ["The Years 1940–1951", NONE, 0]
+      ["The Years 1940–1951", null, 0]
     ].map((row, i) => ["ch" + String(i + 1).padStart(2, "0") + ".mp3", (i + 1) + ". " + row[0], row[1], row[2]]),
-    ["zz-afterword.mp3", "Afterword", NONE, 0]
+    ["zz-afterword.mp3", "Afterword", null, 0]
   ];
   const PAGES = 364;
+  const STATE_STORE = "aoy-reader", KEK_STORE = "aoy-reader-kek";
+  const ZOOMS = [50, 60, 70, 80, 90, 100, 125, 150, 175, 200, 250, 300];
+  const RATES = [0.75, 1, 1.25, 1.5, 2];
   const $ = (id) => document.getElementById(id);
-  const narr = $("narr"), music = $("music"), book = $("bookwrap"), stack = $("pageslot");
-  // ---- encrypted audio ----
+  const narr = $("narr"), music = $("music"), book = $("bookwrap"), stack = $("pageslot"), scrub = $("scrub");
+
+  // Each chapter's page range ends on the page where the next paged chapter starts.
+  CHAPTERS.forEach((ch, i) => {
+    if (!ch[2]) { ch[4] = null; return; }
+    const next = CHAPTERS.slice(i + 1).find((c) => c[2]);
+    ch[4] = next ? next[2] : PAGES;
+  });
+
+  let cur = -1, page = 1, fit = "width", zoom = 100, rate = 1, pageEditing = false;
+  let rangeStart = 0, rangeEnd = 0;
+  let loadedCh = -1, pendingPos = 0, loadToken = 0, loadAbort = null, narrUrl = null;
+  let wantPlay = false, dragging = false;
+
+  // ---------- encrypted audio ----------
+  class UserError extends Error {}
   const te = new TextEncoder();
   const b64d = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
   const b64e = (u) => btoa(String.fromCharCode.apply(null, Array.from(u)));
   const hexd = (h) => new Uint8Array(h.match(/../g).map((x) => parseInt(x, 16)));
-  const KEK_STORE = "aoy-reader-kek";
+  const isWrongKey = (e) => !!e && e.name === "OperationError";
+  const isAbort = (e) => !!e && e.name === "AbortError";
+  const errText = (e) => (e instanceof UserError ? e.message : "Something went wrong (" + (e && (e.message || e.name)) + ").");
   let META = null, DK = null, resolveKey;
   const keyReady = new Promise((r) => { resolveKey = r; });
+
+  function requireSecure() {
+    if (window.isSecureContext && window.crypto && crypto.subtle) return;
+    const https = location.protocol === "http:" ? " Open https://" + location.host + location.pathname + " instead." : "";
+    throw new UserError("This browser can only decrypt the audio on a secure (https://) page." + https);
+  }
   async function meta() {
-    if (!META) META = await (await fetch("keys.json", { cache: "no-cache" })).json();
+    if (META) return META;
+    let r;
+    try { r = await fetch("keys.json", { cache: "no-cache" }); }
+    catch (e) { throw new UserError("Couldn't reach the site. Check your connection and try again."); }
+    if (!r.ok) throw new UserError("Couldn't load keys.json (HTTP " + r.status + ").");
+    META = await r.json();
     return META;
   }
   async function deriveKek(pw) {
@@ -281,10 +333,12 @@
       { name: "AES-GCM", iv: b64d(m.wrap.iv), additionalData: te.encode(m.wrap.aad) }, kek, b64d(m.wrap.data));
     return crypto.subtle.importKey("raw", raw, { name: "AES-CTR" }, false, ["decrypt"]);
   }
-  async function fetchDecrypt(path, onProgress) {
+  async function fetchDecrypt(path, onProgress, signal) {
     const m = await meta();
-    const r = await fetch(path);
-    if (!r.ok) throw new Error(path + ": HTTP " + r.status);
+    let r;
+    try { r = await fetch(path, { signal }); }
+    catch (e) { if (isAbort(e)) throw e; throw new UserError("Network error while loading audio. Check your connection."); }
+    if (!r.ok) throw new UserError("Audio file missing (" + path + ", HTTP " + r.status + ").");
     const total = +r.headers.get("content-length") || 0;
     let buf;
     if (r.body && total) {
@@ -294,7 +348,10 @@
       for (;;) {
         const { done, value } = await rd.read();
         if (done) break;
-        if (got + value.length > buf.length) { const nb = new Uint8Array(Math.max(buf.length * 2, got + value.length)); nb.set(buf); buf = nb; }
+        if (got + value.length > buf.length) {
+          const nb = new Uint8Array(Math.max(buf.length * 2, got + value.length));
+          nb.set(buf); buf = nb;
+        }
         buf.set(value, got); got += value.length;
         if (onProgress) onProgress(got / total);
       }
@@ -306,90 +363,85 @@
     return URL.createObjectURL(new Blob([pt], { type: "audio/mpeg" }));
   }
   function setStatus(t) { $("status").textContent = t || ""; }
+
+  // ---------- lock screen ----------
+  const lockable = [document.querySelector("header"), book, $("player")];
+  function setLocked(on) {
+    $("lock").classList.toggle("hidden", !on);
+    lockable.forEach((el) => { el.inert = on; });
+  }
+  function lockError(t) { $("lockErr").textContent = t || ""; }
   async function startWithKek(kekRaw, remember) {
     DK = await unwrapWith(kekRaw);
     if (remember) { try { localStorage.setItem(KEK_STORE, b64e(kekRaw)); } catch (e) {} }
-    $("lock").classList.add("hidden");
+    setLocked(false);
     resolveKey();
     fetchDecrypt("music/bg-cello.enc").then((u) => {
       music.src = u;
       if (!narr.paused) music.play().catch(() => {});
-    }).catch((e) => console.error("music", e));
+    }).catch((e) => setStatus("Background music couldn't load: " + errText(e)));
   }
   $("lockForm").onsubmit = async (e) => {
     e.preventDefault();
     const btn = $("unlock");
-    btn.disabled = true; btn.textContent = "Unlocking…"; $("lockErr").textContent = "";
+    btn.disabled = true; btn.textContent = "Unlocking…"; lockError("");
     try {
+      requireSecure();
       const kek = await deriveKek($("pw").value);
       await startWithKek(kek, $("remember").checked);
+      $("pw").value = "";
     } catch (err) {
-      console.warn(err);
-      $("lockErr").textContent = "Wrong password. Try again.";
+      lockError(isWrongKey(err) ? "Wrong password. Try again." : errText(err));
       $("pw").select();
     } finally { btn.disabled = false; btn.textContent = "Unlock"; }
   };
-  meta().then((m) => {
-    const h = (m.hint || "").trim();
-    if (!h) return;
-    $("hintText").textContent = h;
-    $("hintRow").hidden = false;
-  }).catch(() => {});
-  $("hintLink").onclick = (e) => {
-    e.preventDefault();
-    const t = $("hintText");
-    t.hidden = !t.hidden;
-    $("hintLink").textContent = t.hidden ? "Show hint" : "Hide hint";
+  $("hintLink").onclick = () => {
+    const t = $("hintText"), open = t.hidden;
+    t.hidden = !open;
+    $("hintLink").textContent = open ? "Hide hint" : "Show hint";
+    $("hintLink").setAttribute("aria-expanded", String(open));
   };
   $("lockBtn").onclick = () => {
+    save();
     try { localStorage.removeItem(KEK_STORE); } catch (e) {}
     location.reload();
   };
-  (async () => {
-    let stored = null;
-    try { stored = localStorage.getItem(KEK_STORE); } catch (e) {}
-    if (stored) {
-      try { await startWithKek(b64d(stored), false); return; }
-      catch (e) { try { localStorage.removeItem(KEK_STORE); } catch (e2) {} }
-    }
-    $("pw").focus();
-  })();
-  let narrUrl = null, loadToken = 0, loadedCh = -1, pendingPos = 0;
-  async function setNarr(i) {
-    const tok = ++loadToken;
-    await keyReady;
-    if (tok !== loadToken) return false;
-    const path = "audio/" + CHAPTERS[i][0].replace(/\.mp3$/, ".enc");
-    setStatus("Loading…");
-    const url = await fetchDecrypt(path, (f) => { if (tok === loadToken) setStatus("Loading " + Math.round(f * 100) + "%"); });
-    if (tok !== loadToken) { URL.revokeObjectURL(url); return false; }
-    const old = narrUrl;
-    narrUrl = url;
-    narr.src = url;
-    if (old) URL.revokeObjectURL(old);
-    setStatus("");
-    return true;
+
+  // ---------- volume / mix (Web Audio where element volume is read-only, e.g. iOS) ----------
+  const volumeWorks = (() => { const a = document.createElement("audio"); try { a.volume = 0.5; } catch (e) {} return Math.abs(a.volume - 0.5) < 0.01; })();
+  let actx = null, gainN = null, gainM = null;
+  function ensureAudioGraph() {
+    if (actx) { if (actx.state === "suspended") actx.resume().catch(() => {}); return; }
+    if (volumeWorks) return;
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return;
+    try {
+      actx = new AC();
+      gainN = actx.createGain(); gainM = actx.createGain();
+      actx.createMediaElementSource(narr).connect(gainN).connect(actx.destination);
+      actx.createMediaElementSource(music).connect(gainM).connect(actx.destination);
+    } catch (e) { actx = null; }
+    applyMix();
   }
-  let cur = -1, page = 1, dragging = false, fit = "width", pageEditing = false;
-  let rangeStart = 0, rangeEnd = 0;
-  for (let i = 0; i < CHAPTERS.length; i++) {
-    if (!CHAPTERS[i][2]) { CHAPTERS[i][4] = null; continue; }
-    let end = PAGES;
-    for (let j = i + 1; j < CHAPTERS.length; j++) {
-      if (CHAPTERS[j][2]) { end = CHAPTERS[j][2]; break; }
-    }
-    CHAPTERS[i][4] = end;
+  function applyMix() {
+    const master = +$("master").value / 100, mix = +$("mix").value / 100;
+    const vn = master * (1 - mix), vm = master * mix;
+    if (actx) { gainN.gain.value = vn; gainM.gain.value = vm; narr.volume = 1; music.volume = 1; }
+    else { narr.volume = vn; music.volume = vm; }
+    $("mixPct").textContent = Math.round((1 - mix) * 100) + " / " + Math.round(mix * 100);
+    $("masterPct").textContent = Math.round(master * 100) + "%";
+    $("mute").setAttribute("aria-pressed", String(master === 0));
+    $("mute").setAttribute("aria-label", master === 0 ? "Unmute" : "Mute");
   }
 
+  // ---------- pages ----------
   function fmt(s, asH) {
     if (!isFinite(s) || s < 0) s = 0;
     s = Math.floor(s);
     const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), x = String(s % 60).padStart(2, "0");
-    if (asH || h) return h + ":" + String(m).padStart(2, "0") + ":" + x;
-    return m + ":" + x;
+    return (asH || h) ? h + ":" + String(m).padStart(2, "0") + ":" + x : m + ":" + x;
   }
   function fillPages(from, to) {
-    stack.innerHTML = "";
     const frag = document.createDocumentFragment();
     for (let i = from; i <= to; i++) {
       const box = document.createElement("div");
@@ -397,35 +449,38 @@
       box.dataset.page = i;
       const img = document.createElement("img");
       img.loading = "lazy";
+      img.decoding = "async";
       img.width = 1360;
       img.height = 1760;
-      img.alt = "";
+      img.alt = "Page " + i;
       img.src = "pages/p-" + String(i).padStart(3, "0") + ".jpg";
       box.appendChild(img);
       frag.appendChild(box);
     }
-    stack.appendChild(frag);
+    stack.replaceChildren(frag);
   }
   function metrics() {
     const el = stack.querySelector(".page");
-    if (!el) return { pageH: 0, gap: 16, origin: 0, stride: 0 };
-    const h = el.getBoundingClientRect().height;
-    const gap = parseFloat(getComputedStyle(stack).gap) || 16;
-    const b = book.getBoundingClientRect();
-    const origin = el.getBoundingClientRect().top - b.top + book.scrollTop;
-    return { pageH: h, gap, origin, stride: h + gap };
+    if (!el) return { pageH: 0, origin: 0, stride: 0 };
+    const r = el.getBoundingClientRect();
+    const gap = parseFloat(getComputedStyle(stack).rowGap) || 16;
+    const origin = r.top - book.getBoundingClientRect().top + book.scrollTop;
+    return { pageH: r.height, origin, stride: r.height + gap };
   }
-  function scrollYFor(n, frac) {
+  function currentFrac() {
     const { pageH, stride, origin } = metrics();
-    if (!stride) return 0;
-    return origin + (n - rangeStart) * stride + Math.max(0, Math.min(1, frac || 0)) * pageH;
+    if (!rangeStart || !pageH) return 0;
+    return Math.max(0, Math.min(1, (book.scrollTop - origin - (page - rangeStart) * stride) / pageH));
   }
   function showPage(n, frac) {
     if (!rangeStart) return;
     page = Math.max(rangeStart, Math.min(rangeEnd, n | 0));
     $("page").value = page;
-    const go = () => { book.scrollTop = scrollYFor(page, frac || 0); save(); };
-    requestAnimationFrame(() => requestAnimationFrame(go));
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      const { pageH, stride, origin } = metrics();
+      if (stride) book.scrollTop = origin + (page - rangeStart) * stride + Math.max(0, Math.min(1, frac || 0)) * pageH;
+      save();
+    }));
   }
   function syncPageFromScroll() {
     if (pageEditing || !rangeStart) return;
@@ -435,6 +490,37 @@
     const n = Math.max(rangeStart, Math.min(rangeEnd, rangeStart + Math.floor(y / stride + 0.001)));
     if (n !== page) { page = n; $("page").value = n; }
   }
+  function centerHorizontally() { book.scrollLeft = Math.max(0, (book.scrollWidth - book.clientWidth) / 2); }
+  function applyView() {
+    book.classList.toggle("fit-width", fit === "width");
+    book.classList.toggle("fit-height", fit === "height");
+    book.classList.toggle("empty", !rangeStart);
+    book.style.setProperty("--z", zoom / 100);
+    $("icFitH").hidden = fit !== "width";
+    $("icFitW").hidden = fit !== "height";
+    $("fit").setAttribute("aria-label", fit === "width" ? "Fit height" : "Fit width");
+    $("zoomPct").textContent = zoom + "%";
+    $("zoomPct").setAttribute("aria-label", "Zoom " + zoom + "%. Reset to fit");
+    $("zoomOut").disabled = zoom <= ZOOMS[0];
+    $("zoomIn").disabled = zoom >= ZOOMS[ZOOMS.length - 1];
+  }
+  function relayout(change) {
+    const frac = currentFrac(), keep = page;
+    const cx = book.scrollWidth > book.clientWidth ? (book.scrollLeft + book.clientWidth / 2) / book.scrollWidth : 0.5;
+    change();
+    applyView();
+    book.scrollLeft = cx * book.scrollWidth - book.clientWidth / 2;
+    if (rangeStart) showPage(keep, frac); else save();
+  }
+  function setFit(mode) { relayout(() => { fit = mode === "height" ? "height" : "width"; }); }
+  function setZoom(z) {
+    z = Math.max(ZOOMS[0], Math.min(ZOOMS[ZOOMS.length - 1], Math.round(z)));
+    if (z !== zoom) relayout(() => { zoom = z; });
+  }
+  function zoomStep(dir) {
+    const next = dir > 0 ? ZOOMS.find((z) => z > zoom) : ZOOMS.slice().reverse().find((z) => z < zoom);
+    if (next) setZoom(next);
+  }
   CHAPTERS.forEach((ch, i) => {
     const o = document.createElement("option");
     o.value = i;
@@ -442,193 +528,258 @@
     $("chapter").appendChild(o);
   });
 
-  function applyMix() {
-    const master = +$("master").value / 100;
-    const mix = +$("mix").value / 100;
-    narr.volume = master * (1 - mix);
-    music.volume = master * mix;
-    $("mixPct").textContent = Math.round((1 - mix) * 100) + " / " + Math.round(mix * 100);
-    $("masterPct").textContent = Math.round(master * 100) + "%";
-  }
+  // ---------- state ----------
   function save() {
     try {
-      localStorage.setItem("aoy-reader", JSON.stringify({
-        ch: cur, pos: (loadedCh === cur ? narr.currentTime : pendingPos) || 0, page, yFrac: currentFrac(), fit,
-        rate: narr.playbackRate, mix: +$("mix").value, master: +$("master").value
+      localStorage.setItem(STATE_STORE, JSON.stringify({
+        ch: cur, pos: (loadedCh === cur ? narr.currentTime : pendingPos) || 0, page, yFrac: currentFrac(),
+        fit, zoom, rate, mix: +$("mix").value, master: +$("master").value
       }));
     } catch (e) {}
   }
-  function loadChapter(i, pos, autoplay, resumePage, resumeFrac) {
+
+  // ---------- playback ----------
+  const ready = () => loadedCh === cur && isFinite(narr.duration);
+  function updatePlayButton() {
+    $("play").classList.toggle("playing", wantPlay);
+    $("play").setAttribute("aria-label", wantPlay ? "Pause" : "Play");
+  }
+  function startNarration() {
+    narr.play().catch((err) => {
+      if (isAbort(err)) return;
+      wantPlay = false; updatePlayButton();
+      setStatus(err && err.name === "NotAllowedError" ? "Tap play to start the audio." : "Playback failed: " + errText(err));
+    });
+  }
+  function play() {
+    wantPlay = true; updatePlayButton();
+    ensureAudioGraph();
+    if (ready()) startNarration();
+  }
+  function pause() {
+    wantPlay = false; updatePlayButton();
+    narr.pause();
+  }
+  const toggle = () => (wantPlay ? pause() : play());
+  function skip(d) {
+    if (!ready()) return;
+    narr.currentTime = Math.max(0, Math.min(narr.duration - 0.25, narr.currentTime + d));
+    paint();
+  }
+  function seekFrac(f) {
+    if (!ready()) return;
+    narr.currentTime = f * narr.duration;
+    paint();
+  }
+  const waitFor = (el, ok, bad) => new Promise((res, rej) => {
+    const done = (f, v) => { el.removeEventListener(ok, onOk); el.removeEventListener(bad, onBad); f(v); };
+    const onOk = () => done(res);
+    const onBad = () => done(rej, new UserError("This browser couldn't play the decrypted audio."));
+    el.addEventListener(ok, onOk); el.addEventListener(bad, onBad);
+  });
+  function loadChapter(i, pos, resumePage, resumeFrac) {
     cur = i;
-    const ch = CHAPTERS[i];
-    $("chapter").value = String(i);
     pendingPos = pos || 0;
     loadedCh = -1;
+    if (loadAbort) loadAbort.abort();
     narr.pause();
+    paint();
+    const ch = CHAPTERS[i];
+    $("chapter").value = String(i);
     rangeStart = ch[2] || 0;
     rangeEnd = ch[4] || 0;
-    const note = $("note");
-    if (!rangeStart) {
-      stack.innerHTML = "";
-      note.textContent = "No pages in this 1946 edition.";
-      book.classList.add("empty");
-      $("page").value = "";
-      $("pageRange").textContent = "";
-      $("pager").style.visibility = "hidden";
-      $("fit").style.visibility = "hidden";
-    } else {
-      book.classList.remove("empty");
-      note.textContent = "";
-      $("pager").style.visibility = "visible";
-      $("fit").style.visibility = "visible";
+    const paged = !!rangeStart;
+    $("note").textContent = paged ? "" : "No pages in this 1946 edition.";
+    ["pager", "fit", "zoom"].forEach((id) => { $(id).style.visibility = paged ? "visible" : "hidden"; });
+    applyView();
+    if (paged) {
       fillPages(rangeStart, rangeEnd);
       $("page").min = rangeStart;
       $("page").max = rangeEnd;
       $("pageRange").textContent = "/ " + rangeEnd;
-      if (resumePage) showPage(resumePage, resumeFrac || 0);
-      else showPage(rangeStart, ch[3] || 0);
-    }
-    const go = () => {
-      loadedCh = i;
-      if (pos) narr.currentTime = Math.min(pos, Math.max(0, (narr.duration || 1) - 0.25));
-      if (autoplay) toggle(true);
-      save();
-    };
-    setNarr(i).then((ok) => {
-      if (!ok) return;
-      if (narr.readyState >= 1) go();
-      else narr.addEventListener("loadedmetadata", go, { once: true });
-    }).catch((e) => { console.error(e); setStatus("Couldn't load audio — " + e.message); });
-  }
-  function toggle(on) {
-    const play = on === true || (on !== false && narr.paused);
-    if (play) {
-      narr.play().catch(() => {});
-      music.play().catch(() => {});
+      centerHorizontally();
+      showPage(resumePage || rangeStart, resumePage ? resumeFrac || 0 : ch[3] || 0);
     } else {
-      narr.pause();
-      music.pause();
+      stack.replaceChildren();
+      $("page").value = "";
+      $("pageRange").textContent = "";
+      save();
     }
-  }
-  function skip(d) {
-    narr.currentTime = Math.max(0, Math.min((narr.duration || 0) - 0.25, narr.currentTime + d));
+    const tok = ++loadToken, ctl = loadAbort = new AbortController();
+    const live = () => tok === loadToken;
+    keyReady.then(async () => {
+      if (!live()) return;
+      setStatus("Loading…");
+      const url = await fetchDecrypt("audio/" + ch[0].replace(/\.mp3$/, ".enc"),
+        (f) => { if (live()) setStatus("Loading " + Math.round(f * 100) + "%"); }, ctl.signal);
+      if (!live()) { URL.revokeObjectURL(url); return; }
+      const old = narrUrl;
+      narrUrl = url;
+      const metaReady = waitFor(narr, "loadedmetadata", "error");
+      narr.src = url;
+      if (old) URL.revokeObjectURL(old);
+      await metaReady;
+      if (!live()) return;
+      narr.defaultPlaybackRate = rate;
+      narr.playbackRate = rate;
+      if (pendingPos) narr.currentTime = Math.min(pendingPos, Math.max(0, narr.duration - 0.25));
+      loadedCh = i;
+      setStatus("");
+      paint();
+      save();
+      if (wantPlay) startNarration();
+    }).catch((e) => {
+      if (isAbort(e) || !live()) return;
+      setStatus("Couldn't load this chapter: " + errText(e));
+    });
   }
   function fracAt(e) {
-    const r = $("scrub").getBoundingClientRect();
+    const r = scrub.getBoundingClientRect();
     return Math.max(0, Math.min(1, (e.clientX - r.left) / r.width));
   }
   function paint() {
-    const d = narr.duration || 0, t = narr.currentTime || 0;
+    const ok = ready();
+    const d = ok ? narr.duration : 0, t = ok ? narr.currentTime : pendingPos;
     const p = d ? t / d : 0;
     $("fill").style.width = (p * 100) + "%";
     $("knob").style.left = (p * 100) + "%";
     $("clock").textContent = fmt(t) + " / " + fmt(d, d >= 3600);
-    if (narr.buffered && narr.buffered.length && d) {
-      const end = narr.buffered.end(narr.buffered.length - 1);
-      $("buf").style.width = (end / d * 100) + "%";
-    }
+    $("buf").style.width = ok && narr.buffered.length ? (narr.buffered.end(narr.buffered.length - 1) / d * 100) + "%" : "0";
+    scrub.setAttribute("aria-valuemax", String(Math.floor(d)));
+    scrub.setAttribute("aria-valuenow", String(Math.floor(t)));
+    scrub.setAttribute("aria-valuetext", fmt(t) + " of " + fmt(d));
   }
-  $("chapter").onchange = (e) => loadChapter(+e.target.value, 0, !narr.paused);
+
+  // ---------- wiring ----------
+  $("chapter").onchange = (e) => loadChapter(+e.target.value, 0);
   $("prevPage").onclick = () => showPage(page - 1, 0);
   $("nextPage").onclick = () => showPage(page + 1, 0);
   $("page").onfocus = () => { pageEditing = true; };
   $("page").onblur = () => { pageEditing = false; };
   $("page").onchange = () => { pageEditing = false; showPage(+$("page").value, 0); };
-  $("play").onclick = () => toggle();
+  $("fit").onclick = () => setFit(fit === "width" ? "height" : "width");
+  $("zoomIn").onclick = () => zoomStep(1);
+  $("zoomOut").onclick = () => zoomStep(-1);
+  $("zoomPct").onclick = () => setZoom(100);
+  $("play").onclick = toggle;
   $("back").onclick = () => skip(-15);
   $("fwd").onclick = () => skip(15);
-  $("rate").onchange = (e) => { narr.playbackRate = +e.target.value; save(); };
-  $("mix").oninput = () => { applyMix(); };
-  $("mix").onchange = save;
-  $("master").oninput = () => { applyMix(); };
-  $("master").onchange = save;
-  $("mute").onclick = () => {
-    if (+$("master").value === 0) $("master").value = 100;
-    else $("master").value = 0;
-    applyMix(); save();
-  };
-  const scrub = $("scrub");
-  scrub.onmousemove = (e) => {
-    const f = fracAt(e);
-    $("tip").style.left = (f * 100) + "%";
-    $("tip").textContent = fmt(f * (narr.duration || 0));
-  };
-  scrub.onmousedown = (e) => {
-    dragging = true;
-    if (narr.duration) narr.currentTime = fracAt(e) * narr.duration;
-    paint();
-  };
-  window.addEventListener("mousemove", (e) => {
-    if (!dragging) return;
-    if (narr.duration) narr.currentTime = fracAt(e) * narr.duration;
-    paint();
-  });
-  window.addEventListener("mouseup", () => { dragging = false; });
-  narr.ontimeupdate = paint;
-  narr.onprogress = paint;
-  narr.onplay = () => {
-    $("icPlay").style.display = "none";
-    $("icPause").style.display = "block";
-    if (music.paused) music.play().catch(() => {});
-  };
-  narr.onpause = () => {
-    $("icPlay").style.display = "block";
-    $("icPause").style.display = "none";
-    music.pause();
+  $("rate").onchange = (e) => {
+    rate = +e.target.value;
+    narr.defaultPlaybackRate = rate;
+    narr.playbackRate = rate;
     save();
   };
-  narr.onended = () => { if (cur < CHAPTERS.length - 1) loadChapter(cur + 1, 0, true); };
+  $("mix").oninput = applyMix;
+  $("mix").onchange = save;
+  $("master").oninput = applyMix;
+  $("master").onchange = save;
+  $("mute").onclick = () => {
+    $("master").value = +$("master").value === 0 ? 100 : 0;
+    applyMix(); save();
+  };
+  scrub.addEventListener("pointerdown", (e) => {
+    if (!ready()) return;
+    dragging = true;
+    scrub.classList.add("dragging");
+    scrub.setPointerCapture(e.pointerId);
+    seekFrac(fracAt(e));
+  });
+  scrub.addEventListener("pointermove", (e) => {
+    const f = fracAt(e);
+    $("tip").style.left = (f * 100) + "%";
+    $("tip").textContent = fmt(f * (ready() ? narr.duration : 0));
+    if (dragging) seekFrac(f);
+  });
+  const endDrag = () => { dragging = false; scrub.classList.remove("dragging"); };
+  scrub.addEventListener("pointerup", endDrag);
+  scrub.addEventListener("pointercancel", endDrag);
+  scrub.addEventListener("keydown", (e) => {
+    if (e.key === "Home") { e.preventDefault(); seekFrac(0); }
+    else if (e.key === "End") { e.preventDefault(); seekFrac(0.999); }
+  });
+  narr.addEventListener("timeupdate", paint);
+  narr.addEventListener("progress", paint);
+  narr.addEventListener("durationchange", paint);
+  narr.addEventListener("playing", () => { if (music.src && music.paused) music.play().catch(() => {}); });
+  narr.addEventListener("pause", () => {
+    music.pause();
+    // A pause we didn't ask for (headphones unplugged, OS interruption) should flip the button.
+    if (loadedCh === cur && !narr.ended && wantPlay) { wantPlay = false; updatePlayButton(); }
+    save();
+  });
+  narr.addEventListener("ended", () => {
+    if (cur < CHAPTERS.length - 1) loadChapter(cur + 1, 0);
+    else { wantPlay = false; updatePlayButton(); }
+  });
   setInterval(() => { if (!narr.paused) save(); }, 5000);
+  window.addEventListener("pagehide", save);
   window.addEventListener("beforeunload", save);
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "hidden") save();
+    else if (actx && actx.state === "suspended" && wantPlay) actx.resume().catch(() => {});
+  });
   document.addEventListener("keydown", (e) => {
-    const tag = e.target.tagName;
-    if (tag === "INPUT" && e.target.type !== "range") {
-      if (e.code === "Space" || e.key === "ArrowLeft" || e.key === "ArrowRight") return;
-    }
-    if (tag === "SELECT") return;
-    if (e.code === "Space") { e.preventDefault(); toggle(); }
-    else if (e.key === "ArrowRight") { e.preventDefault(); skip(e.shiftKey ? 30 : 15); }
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    if (!$("lock").classList.contains("hidden")) return;
+    const t = e.target, tag = t.tagName;
+    if (tag === "SELECT" || tag === "TEXTAREA" || t.isContentEditable) return;
+    if (tag === "INPUT" && t.type !== "range") return;
+    const onRange = tag === "INPUT";
+    if (onRange && /^(Arrow\w+|Home|End|PageUp|PageDown)$/.test(e.key)) return;
+    if (e.key === " ") {
+      if (tag === "BUTTON") return;
+      e.preventDefault(); toggle();
+    } else if (e.key === "ArrowRight") { e.preventDefault(); skip(e.shiftKey ? 30 : 15); }
     else if (e.key === "ArrowLeft") { e.preventDefault(); skip(e.shiftKey ? -30 : -15); }
     else if (e.key === "[" || e.key === "PageUp") { e.preventDefault(); showPage(page - 1, 0); }
     else if (e.key === "]" || e.key === "PageDown") { e.preventDefault(); showPage(page + 1, 0); }
+    else if (e.key === "+" || e.key === "=") { e.preventDefault(); zoomStep(1); }
+    else if (e.key === "-" || e.key === "_") { e.preventDefault(); zoomStep(-1); }
+    else if (e.key === "0") { e.preventDefault(); setZoom(100); }
   });
-
-  let st = {};
-  try { st = JSON.parse(localStorage.getItem("aoy-reader") || "{}"); } catch (e) {}
-  function currentFrac() {
-    const { pageH, stride, origin } = metrics();
-    if (!pageH) return 0;
-    if (!rangeStart || !pageH) return 0;
-    return Math.max(0, Math.min(1, (book.scrollTop - origin - (page - rangeStart) * stride) / pageH));
-  }
-  function applyFitClass() {
-    book.className = "fit-" + fit + (rangeStart ? "" : " empty");
-    $("icFitH").style.display = fit === "width" ? "block" : "none";
-    $("icFitW").style.display = fit === "height" ? "block" : "none";
-    $("fit").setAttribute("aria-label", fit === "width" ? "Fit height" : "Fit width");
-  }
-  function setFit(mode) {
-    const frac = currentFrac();
-    const keep = page;
-    fit = mode === "height" ? "height" : "width";
-    applyFitClass();
-    if (rangeStart) showPage(keep, frac);
-  }
-  $("fit").onclick = () => setFit(fit === "width" ? "height" : "width");
   window.addEventListener("resize", () => {
-    const frac = currentFrac();
-    const keep = page;
+    const frac = currentFrac(), keep = page;
     requestAnimationFrame(() => requestAnimationFrame(() => showPage(keep, frac)));
   });
-  book.addEventListener("scroll", () => { syncPageFromScroll(); }, { passive: true });
-  if (st.rate) { narr.playbackRate = st.rate; $("rate").value = String(st.rate); }
+  book.addEventListener("scroll", syncPageFromScroll, { passive: true });
+
+  // ---------- start ----------
+  let st = {};
+  try { st = JSON.parse(localStorage.getItem(STATE_STORE) || "{}") || {}; } catch (e) {}
+  if (RATES.includes(st.rate)) rate = st.rate;
+  $("rate").value = String(rate);
   if (st.mix != null) $("mix").value = st.mix;
   if (st.master != null) $("master").value = st.master;
-  applyMix();
   if (st.fit === "height") fit = "height";
-  applyFitClass();
+  if (ZOOMS.includes(st.zoom)) zoom = st.zoom;
+  applyMix();
+  applyView();
+  setLocked(true);
   const startCh = (st.ch >= 0 && st.ch < CHAPTERS.length) ? st.ch : 2;
-  loadChapter(startCh, st.pos || 0, false, st.page, st.yFrac);
+  loadChapter(startCh, st.pos || 0, st.page, st.yFrac);
+
+  (async () => {
+    try {
+      requireSecure();
+      const m = await meta();
+      const h = (m.hint || "").trim();
+      if (h) { $("hintText").textContent = h; $("hintRow").hidden = false; }
+    } catch (e) {
+      lockError(errText(e));
+      return;
+    }
+    let stored = null;
+    try { stored = localStorage.getItem(KEK_STORE); } catch (e) {}
+    if (stored) {
+      try { await startWithKek(b64d(stored), false); return; }
+      catch (e) {
+        if (isWrongKey(e)) { try { localStorage.removeItem(KEK_STORE); } catch (e2) {} }
+        else lockError(errText(e));
+      }
+    }
+    $("pw").focus();
+  })();
 })();
 </script>
 </body>
