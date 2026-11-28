@@ -4,6 +4,13 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Autobiography of a Yogi</title>
+  <meta name="theme-color" content="#0f0f0f">
+  <link rel="manifest" href="manifest.json">
+  <link rel="apple-touch-icon" href="apple-touch-icon.png">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Yogi">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black">
   <style>
     :root { --bar: #0f0f0f; --red: #f00; --buf: #717171; --track: #3e3e3e; }
     * { box-sizing: border-box; }
@@ -93,6 +100,21 @@
     #status { color: #aaa; font-size: 12px; font-variant-numeric: tabular-nums; }
     #credit { color: #777; font-size: 11px; white-space: nowrap; }
     @media (max-width: 560px) { #credit { display: none; } }
+    [hidden] { display: none !important; }
+    #upd { background: none; border: 1px solid #555; color: #ccc; border-radius: 10px; padding: 2px 8px; font-size: 11px; cursor: pointer; }
+    #off { background: #181818; color: #eee; border: 1px solid #333; border-radius: 8px; padding: 16px;
+      width: min(480px, 94vw); max-height: 85vh; }
+    #off::backdrop { background: #000a; }
+    #off h2 { margin: 0 0 6px; font: 500 18px/1.2 Georgia, serif; color: #ddd; }
+    #off p { margin: 6px 0; color: #999; }
+    #off .acts { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0; }
+    #off button { background: #1f1f1f; color: #eee; border: 1px solid #333; border-radius: 4px; padding: 7px 10px; font: inherit; cursor: pointer; }
+    #off button:disabled { opacity: .5; cursor: default; }
+    #off progress { width: 100%; }
+    #offList { list-style: none; margin: 8px 0 0; padding: 0; }
+    #offList li { display: flex; align-items: center; gap: 8px; padding: 3px 0; border-top: 1px solid #262626; }
+    #offList span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    #offList button { min-width: 40px; }
     /* ---- phones (desktop unaffected) ---- */
     @media (pointer: coarse) {
       .ico { min-width: 40px; min-height: 40px; align-items: center; justify-content: center; }
@@ -141,10 +163,14 @@
   <header>
     <h1>Autobiography of a Yogi</h1>
     <span id="credit">Narrated by Ben Kingsley</span>
+    <button type="button" id="upd" hidden>Update ready · reload</button>
     <select id="chapter" aria-label="Chapter"></select>
     <button type="button" class="ico" id="fit" aria-label="Fit height">
       <svg id="icFitH" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M7 3H5v4H3v2h6V3H7zm12 4h-2V3h-2v6h6V7h-2zM7 21h2v-6H3v2h2v4h2zm8 0h2v-4h2v-2h-6v6h2z"/></svg>
       <svg id="icFitW" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" hidden><path fill="currentColor" d="M3 7V5h4V3h2v6H3V7zm18-2v2h-2v2h6V3h-2v2h-2zM3 17v2h2v2h2v-6H3v2zm14 4h2v-2h2v-2h-6v6h2v-2z"/></svg>
+    </button>
+    <button type="button" class="ico" id="offBtn" aria-label="Offline downloads" title="Offline downloads" hidden>
+      <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M5 20h14v-2H5v2zM19 9h-4V3H9v6H5l7 7 7-7z"/></svg>
     </button>
     <div id="zoom" role="group" aria-label="Page zoom">
       <button type="button" id="zoomOut" aria-label="Zoom out">−</button>
@@ -197,6 +223,18 @@
       </div>
     </div>
   </div>
+  <dialog id="off" aria-labelledby="offT">
+    <h2 id="offT">Offline downloads</h2>
+    <p id="offInfo"></p>
+    <div class="acts">
+      <button type="button" id="dlAll">Download all (~570 MB)</button>
+      <button type="button" id="dlRm">Remove downloads</button>
+      <button type="button" id="offX">Close</button>
+    </div>
+    <progress id="dlProg" max="100" value="0" hidden></progress>
+    <p id="dlMsg" role="status" aria-live="polite"></p>
+    <ul id="offList"></ul>
+  </dialog>
   <audio id="narr" preload="metadata"></audio>
   <audio id="music" preload="auto" loop></audio>
   <div id="lock" role="dialog" aria-modal="true" aria-labelledby="lockTitle">
@@ -333,7 +371,7 @@
     const m = await meta();
     let r;
     try { r = await fetch(path, { signal }); }
-    catch (e) { if (isAbort(e)) throw e; throw new UserError("Network error while loading audio. Check your connection."); }
+    catch (e) { if (isAbort(e)) throw e; throw new UserError("Not downloaded, and there's no connection. Connect to the internet to download it."); }
     if (!r.ok) throw new UserError("Audio file missing (" + path + ", HTTP " + r.status + ").");
     const total = +r.headers.get("content-length") || 0;
     let buf;
@@ -801,6 +839,91 @@
     requestAnimationFrame(() => requestAnimationFrame(() => showPage(keep, frac)));
   });
   book.addEventListener("scroll", syncPageFromScroll, { passive: true });
+
+  // ---------- offline downloads (files stay encrypted in Cache Storage; sw.js serves them) ----------
+  const DATA_CACHE = "data-v1", BASE = new URL("./", location.href).pathname, CELLO = "music/bg-cello.enc";
+  const offOk = window.isSecureContext && "serviceWorker" in navigator && "caches" in window;
+  const chText = Array.from($("chapter").options, (o) => o.textContent), rows = [];
+  let have = new Set(), dlBusy = false;
+  const chFiles = (i) => {
+    const ch = CHAPTERS[i], f = ["audio/" + ch[0].replace(/\.mp3$/, ".enc")];
+    for (let p = ch[2]; ch[2] && p <= ch[4]; p++) f.push("pages/p-" + String(p).padStart(3, "0") + ".jpg");
+    return f;
+  };
+  const mb = (n) => Math.round(n / 1048576) + " MB";
+  async function refreshDl() {
+    const c = await caches.open(DATA_CACHE);
+    have = new Set((await c.keys()).map((r) => new URL(r.url).pathname.slice(BASE.length)));
+    let n = 0;
+    CHAPTERS.forEach((_, i) => {
+      const done = chFiles(i).every((f) => have.has(f));
+      n += done;
+      $("chapter").options[i].textContent = (done ? "✓ " : "") + chText[i];
+      rows[i].disabled = done || dlBusy;
+      rows[i].textContent = done ? "✓" : "⬇";
+      rows[i].setAttribute("aria-label", (done ? "Downloaded: " : "Download: ") + chText[i]);
+    });
+    $("dlAll").disabled = $("dlRm").disabled = dlBusy;
+    let t = n + " of " + CHAPTERS.length + " chapters downloaded.";
+    try {
+      const e = await navigator.storage.estimate(), p = await navigator.storage.persisted();
+      t += " Using " + mb(e.usage) + " of " + mb(e.quota) + ". " + (p ? "Protected from automatic clearing." : "The browser may clear it if the device runs low on space.");
+    } catch (e) {}
+    $("offInfo").textContent = t;
+  }
+  async function download(chs) {
+    if (dlBusy) return;
+    dlBusy = true;
+    try { await navigator.storage.persist(); } catch (e) {}
+    $("dlProg").hidden = false; $("dlProg").value = 0; $("dlMsg").textContent = "Downloading…";
+    await refreshDl();
+    const todo = [...new Set([CELLO, ...chs.flatMap(chFiles)])].filter((f) => !have.has(f));
+    const w = (f) => (f.endsWith(".jpg") ? 1 : 40), total = todo.reduce((a, f) => a + w(f), 0) || 1;
+    let done = 0, err = null;
+    const c = await caches.open(DATA_CACHE), q = todo.slice();
+    await Promise.all([0, 1, 2, 3].map(async () => {
+      for (let f; !err && (f = q.shift());) {
+        try { const r = await fetch(f); if (!r.ok) throw new Error("HTTP " + r.status); await c.put(f, r); }
+        catch (e) { err = err || e; return; }
+        done += w(f); $("dlProg").value = done * 100 / total;
+      }
+    }));
+    dlBusy = false;
+    $("dlProg").hidden = true;
+    $("dlMsg").textContent = !err ? "Done." : err.name === "QuotaExceededError"
+      ? "Storage is full. Chapters marked ✓ are saved; remove downloads or free up space."
+      : "Couldn't finish. Connect to the internet and try again; chapters marked ✓ are saved.";
+    await refreshDl();
+  }
+  if (offOk) {
+    CHAPTERS.forEach((ch, i) => {
+      const li = document.createElement("li"), b = document.createElement("button"), t = document.createElement("span");
+      t.textContent = chText[i]; b.type = "button"; b.onclick = () => download([i]);
+      li.append(t, b); $("offList").appendChild(li); rows.push(b);
+    });
+    $("offBtn").hidden = false;
+    $("offBtn").onclick = () => { $("dlMsg").textContent = ""; refreshDl(); $("off").showModal(); };
+    $("offX").onclick = () => $("off").close();
+    $("dlAll").onclick = () => download(CHAPTERS.map((_, i) => i));
+    $("dlRm").onclick = async () => {
+      if (dlBusy || !confirm("Remove all downloaded chapters from this device?")) return;
+      await caches.delete(DATA_CACHE); $("dlMsg").textContent = "Downloads removed."; refreshDl();
+    };
+    refreshDl();
+    const hadSW = !!navigator.serviceWorker.controller;
+    navigator.serviceWorker.addEventListener("controllerchange", () => { if (hadSW) location.reload(); });
+    navigator.serviceWorker.register("sw.js").then((reg) => {
+      const show = () => { $("upd").hidden = false; $("upd").onclick = () => { save(); reg.waiting.postMessage("skip"); }; };
+      const track = (w) => {
+        if (!w) return;
+        const chk = () => { if (w.state === "installed" && navigator.serviceWorker.controller) show(); };
+        chk(); w.addEventListener("statechange", chk);
+      };
+      track(reg.waiting); track(reg.installing);
+      reg.addEventListener("updatefound", () => track(reg.installing));
+      reg.update().catch(() => {}); // look for a new version now
+    }).catch(() => {});
+  }
 
   // ---------- start ----------
   let st = {};
